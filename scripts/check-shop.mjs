@@ -682,6 +682,120 @@ fake.screenConfidence = 0.55;
   check("the held-back doubt is still logged", r.ok && r.screen.ran && !!r.screen.exchangeId);
 }
 
+// --- Review before buying: nothing reaches PayPal until the person says buy -------------------
+
+reset();
+{
+  const p = await shop.proposeShop({
+    sessionId: SESSION,
+    request: "running shoes",
+    maxPriceCents: 15000,
+  });
+  check(
+    "a proposal reaches no PayPal endpoint",
+    p.ok && fake.paypalCalls.length === 0,
+    fake.paypalCalls.join(" | "),
+  );
+  check(
+    "the proposal carries the other listings, cheapest first, without the pick",
+    p.ok &&
+      p.alternatives.every((a) => a.id !== p.product.id) &&
+      p.alternatives.every((a, i, all) => i === 0 || all[i - 1].priceCents <= a.priceCents) &&
+      p.alternatives.length === p.considered - 1,
+    p.ok ? `${p.alternatives.length} of ${p.considered}` : p.reason,
+  );
+  check(
+    "the proposal says what the rule will do",
+    p.ok && ["hold", "capture"].includes(p.policy.decision),
+  );
+
+  if (p.ok) {
+    // A token from another session buys nothing.
+    const other = await shop.confirmShop({
+      sessionId: "99999999-8888-7777-6666-555555555555",
+      token: p.token,
+      productId: p.product.id,
+    });
+    check("another session cannot use the proposal", !other.ok && other.reason === "invalid");
+
+    // A token with a changed price buys nothing.
+    const [body, sig] = p.token.split(".");
+    const claims = JSON.parse(
+      Buffer.from(body.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString(),
+    );
+    claims.products = claims.products.map((x) => ({ ...x, priceCents: 1 }));
+    const forged = Buffer.from(JSON.stringify(claims))
+      .toString("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const tampered = await shop.confirmShop({
+      sessionId: SESSION,
+      token: `${forged}.${sig}`,
+      productId: p.product.id,
+    });
+    check("an edited proposal buys nothing", !tampered.ok && tampered.reason === "invalid");
+
+    // A listing that was not in the search buys nothing.
+    const stranger = await shop.confirmShop({
+      sessionId: SESSION,
+      token: p.token,
+      productId: "not-a-listing",
+    });
+    check(
+      "only listings from the same search can be bought",
+      !stranger.ok && stranger.reason === "invalid",
+    );
+    check(
+      "none of the refused attempts reached PayPal",
+      fake.paypalCalls.length === 0,
+      fake.paypalCalls.join(" | "),
+    );
+
+    // The person picks another listing: same bucket, the rule decides, and no model is credited.
+    const alt = p.alternatives[0];
+    if (alt) {
+      const r = await shop.confirmShop({ sessionId: SESSION, token: p.token, productId: alt.id });
+      check(
+        "buying another listing keeps the bucket and buys that listing",
+        r.ok &&
+          r.product.id === alt.id &&
+          r.bucket.id === p.bucket.id &&
+          r.hold.amountCents === alt.priceCents,
+        r.ok ? `${r.product.title} ${r.hold.state}` : r.reason,
+      );
+      check(
+        "the card credits the person, not the agent, for the swap",
+        r.ok && !r.models.agent && !r.models.check && r.check.ran === false,
+        r.ok ? JSON.stringify(r.models) : "",
+      );
+    }
+  }
+}
+
+// An expired proposal buys nothing.
+reset();
+{
+  const realNow = Date.now;
+  const p = await shop.proposeShop({
+    sessionId: SESSION,
+    request: "running shoes",
+    maxPriceCents: 15000,
+  });
+  Date.now = () => realNow() + shop.PROPOSAL_TTL_MS + 1000;
+  try {
+    const r = p.ok
+      ? await shop.confirmShop({ sessionId: SESSION, token: p.token, productId: p.product.id })
+      : null;
+    check(
+      "an expired proposal buys nothing",
+      r && !r.ok && r.reason === "expired" && fake.paypalCalls.length === 0,
+    );
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 console.log(failures === 0 ? "\nAll shop checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
 

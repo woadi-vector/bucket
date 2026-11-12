@@ -35,8 +35,14 @@ import { getStore } from "@/lib/server/store";
  *      whether the purchase actually reads like one. A want bucket skips this: the bucket's
  *      threshold already decides, and no screen result can release a held want.
  *   4. The policy turns the bucket's tag, the threshold and the screen into capture or hold.
- *   5. The payments module places the PayPal hold from the saved wallet, and captures it at
+ *   5. The person reviews the pick, with the other listings from the same search beside it,
+ *      and buys it, chooses another, or walks away. Nothing reaches PayPal before this.
+ *   6. The payments module places the PayPal hold from the saved wallet, and captures it at
  *      once only when the policy said capture.
+ *
+ * Steps 1 to 4 are proposeShop and step 6 is confirmShop. The proposal travels to the browser
+ * and back as a signed token, so the person can choose among the listings the search returned
+ * but cannot change a price, a bucket or a need-or-want word on the way.
  *
  * Models sit in steps 2 and 3 and nowhere else. Their outputs are a product number, a bucket
  * id, and a need-or-want word. Steps 4 and 5 are code.
@@ -116,9 +122,59 @@ export type ShopResult =
       refusalId?: string;
     };
 
+/** What the person reviews before anything reaches PayPal. */
+export type Proposal = {
+  ok: true;
+  /** Signed; send it back unchanged with confirmShop. */
+  token: string;
+  product: ProductOption;
+  /** The other listings from the same search, cheapest first. */
+  alternatives: ProductOption[];
+  bucket: { id: string; name: string; tag: BucketTag; holdThresholdCents: number };
+  agent: { reason: string; degraded: boolean };
+  check: { ran: true; fits: true; reason: string } | { ran: false; why: string };
+  screen: ShopScreen;
+  pushback: string[];
+  /** What would happen to the agent's pick if the person buys it as it stands. */
+  policy: PolicyDecision;
+  models: { agent?: string; check?: string; provider?: string };
+  considered: number;
+};
+
+export type ProposalResult = Proposal | Extract<ShopResult, { ok: false }>;
+
+export type ConfirmFailure = {
+  ok: false;
+  reason: "expired" | "invalid";
+  message: string;
+};
+
+/** How long a proposal stays buyable. Long enough to read, short enough that prices hold. */
+export const PROPOSAL_TTL_MS = 15 * 60 * 1000;
+
 const toCents = (dollars: number) => Math.round(dollars * 100);
 
+/**
+ * Search, choose, check and decide, then buy the agent's pick without a review. Kept for the
+ * outside-agent path and the tests; the app's own card goes through proposeShop and
+ * confirmShop so the person sees the pick before PayPal does.
+ */
 export async function runShop(input: ShopInput): Promise<ShopResult> {
+  const proposal = await proposeShop(input);
+  if (!proposal.ok) return proposal;
+  const result = await confirmShop({
+    sessionId: input.sessionId,
+    token: proposal.token,
+    productId: proposal.product.id,
+  });
+  if (result.ok || result.reason === "paypal-failed") return result;
+  // A token this function just signed cannot be stale or foreign; reaching here means the
+  // signing key is missing, which is the same fault as a missing PayPal configuration.
+  return { ok: false, reason: "not-configured", message: result.message };
+}
+
+/** Steps 1 to 4. Calls models; never calls PayPal. */
+export async function proposeShop(input: ShopInput): Promise<ProposalResult> {
   const { sessionId } = input;
 
   const vaultId = getSecret("PAYPAL_DEMO_VAULT_ID");
@@ -280,7 +336,115 @@ export async function runShop(input: ShopInput): Promise<ShopResult> {
     pushback,
   });
 
-  // 5. Hold, and capture straight away only when the policy passed it.
+  const models = {
+    ...(credited(choice.telemetry) ? { agent: shortModelName(choice.telemetry.model!) } : {}),
+    ...(check.ran && credited(check.telemetry)
+      ? { check: shortModelName(check.telemetry.model!) }
+      : {}),
+    ...(choice.telemetry.adapter === "token-factory" ? { provider: "Nebius Token Factory" } : {}),
+  };
+  const checkView = check.ran
+    ? { ran: true as const, fits: true as const, reason: check.reason }
+    : { ran: false as const, why: check.why };
+  const agentView = { reason: choice.reason, degraded: !!choice.telemetry.degraded };
+
+  const token = await signProposal({
+    sessionId,
+    exp: Date.now() + PROPOSAL_TTL_MS,
+    products,
+    pickId: product.id,
+    bucketId: bucket.id,
+    agent: agentView,
+    check: checkView,
+    screen,
+    models,
+  });
+
+  return {
+    ok: true,
+    token,
+    product,
+    alternatives: products
+      .filter((p) => p.id !== product.id)
+      .sort((a, b) => a.priceCents - b.priceCents),
+    bucket: { id: bucket.id, name: bucket.name, tag, holdThresholdCents },
+    agent: agentView,
+    check: checkView,
+    screen,
+    pushback,
+    policy,
+    models,
+    considered: products.length,
+  };
+}
+
+/**
+ * Step 6: the person said buy. Re-reads their buckets, recomputes the pushback and the rule
+ * against the purchase they chose (holds may have changed while they read), and only then
+ * places the PayPal hold. Choosing another listing keeps the agent's bucket: the bucket answers
+ * what the request was for, and the request has not changed.
+ */
+export async function confirmShop(input: {
+  sessionId: string;
+  token: string;
+  productId: string;
+}): Promise<ShopResult | ConfirmFailure> {
+  const { sessionId } = input;
+  const claims = await verifyProposal(input.token);
+  if (!claims || claims.sessionId !== sessionId) {
+    return {
+      ok: false,
+      reason: "invalid",
+      message: "That proposal is not one Bucket made for you.",
+    };
+  }
+  if (Date.now() > claims.exp) {
+    return {
+      ok: false,
+      reason: "expired",
+      message: "That proposal expired. Shop again for fresh prices.",
+    };
+  }
+  const product = claims.products.find((p) => p.id === input.productId);
+  if (!product) {
+    return { ok: false, reason: "invalid", message: "That listing was not in this search." };
+  }
+
+  const vaultId = getSecret("PAYPAL_DEMO_VAULT_ID");
+  if (!vaultId) {
+    return { ok: false, reason: "invalid", message: "No saved PayPal wallet is configured." };
+  }
+  const state = await getStore().load(sessionId);
+  const bucket = (state?.buckets ?? []).find(
+    (b) => b.id === claims.bucketId && b.ownerType === "self" && b.id !== SAVINGS_BUCKET_ID,
+  );
+  if (!bucket) {
+    return { ok: false, reason: "invalid", message: "That bucket is no longer there." };
+  }
+  const tag = resolveBucketTag(bucket);
+  const holdThresholdCents = toCents(resolveHoldThreshold(bucket, state?.sleepThreshold));
+  const swapped = product.id !== claims.pickId;
+
+  // A need the person picked themselves is still screened: choosing a listing is not the same
+  // as the purchase reading like a need.
+  const screen: ShopScreen =
+    tag !== "need"
+      ? skip()
+      : swapped
+        ? await screenPurchase(sessionId, product, bucket, state)
+        : claims.screen;
+  const pushback =
+    tag === "want"
+      ? await wantPushback(sessionId, product, bucket, state, claims.products)
+      : ([] as string[]);
+  const policy = decidePolicy({
+    bucketTag: tag,
+    amountCents: product.priceCents,
+    holdThresholdCents,
+    screen: screen.ran ? (screen.agrees ? "agree" : "mismatch") : undefined,
+    pushback,
+  });
+
   try {
     const hold = await placeHold({
       sessionId,
@@ -297,28 +461,86 @@ export async function runShop(input: ShopInput): Promise<ShopResult> {
       ok: true,
       product,
       bucket: { id: bucket.id, name: bucket.name, tag, holdThresholdCents },
-      agent: { reason: choice.reason, degraded: !!choice.telemetry.degraded },
-      check: check.ran
-        ? { ran: true, fits: true, reason: check.reason }
-        : { ran: false, why: check.why },
+      agent: swapped
+        ? { reason: "You chose this listing over the agent's pick.", degraded: false }
+        : claims.agent,
+      check: swapped ? { ran: false, why: "You picked this one yourself." } : claims.check,
       screen,
       policy,
       pushback,
-      models: {
-        ...(credited(choice.telemetry) ? { agent: shortModelName(choice.telemetry.model!) } : {}),
-        ...(check.ran && credited(check.telemetry)
-          ? { check: shortModelName(check.telemetry.model!) }
-          : {}),
-        ...(choice.telemetry.adapter === "token-factory"
-          ? { provider: "Nebius Token Factory" }
-          : {}),
-      },
+      models: swapped ? { provider: claims.models.provider } : claims.models,
       hold: toPublicHold(hold),
-      considered: products.length,
+      considered: claims.products.length,
     };
   } catch (error) {
     console.error("[shop] PayPal hold failed", error);
     return { ok: false, reason: "paypal-failed", message: "PayPal did not place the hold." };
+  }
+}
+
+// --- The signed proposal ------------------------------------------------------------------------
+
+type ProposalClaims = {
+  sessionId: string;
+  exp: number;
+  products: ProductOption[];
+  pickId: string;
+  bucketId: string;
+  agent: { reason: string; degraded: boolean };
+  check: Proposal["check"];
+  screen: ShopScreen;
+  models: Proposal["models"];
+};
+
+const enc = new TextEncoder();
+
+function b64url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64url(text: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+  const out = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function signingKey(): Promise<CryptoKey | null> {
+  // The PayPal client secret is already the most guarded value this Worker holds, and a
+  // proposal is only worth forging to reach PayPal, so it doubles as the key. Domain-separated
+  // so a signature here can never be mistaken for anything PayPal itself signs.
+  const secret = getSecret("PAYPAL_CLIENT_SECRET");
+  if (!secret) return null;
+  return crypto.subtle.importKey(
+    "raw",
+    enc.encode(`bucket-shop-proposal:${secret}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+async function signProposal(claims: ProposalClaims): Promise<string> {
+  const key = await signingKey();
+  const body = b64url(enc.encode(JSON.stringify(claims)));
+  if (!key) return `${body}.`;
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(body)));
+  return `${body}.${b64url(sig)}`;
+}
+
+async function verifyProposal(token: string): Promise<ProposalClaims | null> {
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const key = await signingKey();
+  if (!key) return null;
+  try {
+    const ok = await crypto.subtle.verify("HMAC", key, fromB64url(sig), enc.encode(body));
+    if (!ok) return null;
+    return JSON.parse(new TextDecoder().decode(fromB64url(body))) as ProposalClaims;
+  } catch {
+    return null;
   }
 }
 

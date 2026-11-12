@@ -13,7 +13,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/bucket-store";
-import { shopWithAgent, type ShopResult } from "@/lib/bucket/shop-fns";
+import {
+  confirmAgentShop,
+  proposeAgentShop,
+  type ProposalResult,
+  type ShopResult,
+} from "@/lib/bucket/shop-fns";
+
+type Proposal = Extract<ProposalResult, { ok: true }>;
 
 type Props = {
   /** A purchase PayPal captured straight away (a need, or a small want). */
@@ -23,15 +30,20 @@ type Props = {
 };
 
 /**
- * Sends the shopping agent out. The card then shows each step the purchase passed through, in
- * order, so the person sees why it was held or why it went through: what the agent picked and
- * where it filed it, what the screen thought, what the rule decided, and the PayPal record.
+ * Sends the shopping agent out. The agent's pick comes back for review first, with the other
+ * listings from the same search beside it, and nothing reaches PayPal until the person buys
+ * one. The card then shows each step the purchase passed through, in order, so the person sees
+ * why it was held or why it went through: what the agent picked and where it filed it, what the
+ * screen thought, what the rule decided, and the PayPal record.
  */
 export function AgentShop({ onCaptured, onHeld }: Props) {
   const [request, setRequest] = useState("");
   const [max, setMax] = useState("90");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ShopResult | null>(null);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [buying, setBuying] = useState<string | null>(null);
+  const [passed, setPassed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -41,19 +53,48 @@ export function AgentShop({ onCaptured, onHeld }: Props) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setProposal(null);
+    setPassed(false);
     try {
-      const r = await shopWithAgent({
+      const r = await proposeAgentShop({
         data: { request: text, maxPriceCents: Math.round(dollars * 100) },
       });
-      setResult(r);
-      if (r.ok && r.hold.state === "captured") onCaptured(r);
-      else if (r.ok) onHeld(r);
+      if (r.ok) setProposal(r);
+      else setResult(r);
     } catch (e) {
       console.error("[shop] request failed", e);
       setError("The agent could not finish that request.");
     } finally {
       setBusy(false);
     }
+  };
+
+  const buy = async (productId: string) => {
+    if (!proposal || buying) return;
+    setBuying(productId);
+    setError(null);
+    try {
+      const r = await confirmAgentShop({ data: { token: proposal.token, productId } });
+      if (!r.ok && (r.reason === "expired" || r.reason === "invalid")) {
+        setError(r.message);
+        return;
+      }
+      const done = r as ShopResult;
+      setProposal(null);
+      setResult(done);
+      if (done.ok && done.hold.state === "captured") onCaptured(done);
+      else if (done.ok) onHeld(done);
+    } catch (e) {
+      console.error("[shop] purchase failed", e);
+      setError("That purchase did not go through. Nothing was charged.");
+    } finally {
+      setBuying(null);
+    }
+  };
+
+  const pass = () => {
+    setProposal(null);
+    setPassed(true);
   };
 
   return (
@@ -103,7 +144,7 @@ export function AgentShop({ onCaptured, onHeld }: Props) {
           </div>
           <Button
             type="submit"
-            disabled={busy || request.trim().length < 2}
+            disabled={busy || !!buying || request.trim().length < 2}
             className="h-11 rounded-xl px-5"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
@@ -122,6 +163,28 @@ export function AgentShop({ onCaptured, onHeld }: Props) {
             className="mt-4 text-sm text-destructive"
           >
             {error}
+          </motion.p>
+        )}
+        {proposal && (
+          <motion.div
+            key="proposal"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="mt-4"
+          >
+            <Review proposal={proposal} buying={buying} onBuy={buy} onPass={pass} />
+          </motion.div>
+        )}
+        {passed && (
+          <motion.p
+            key="passed"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="mt-4 rounded-xl bg-secondary/60 px-4 py-3 text-sm"
+          >
+            Nothing bought. Nothing reached PayPal.
           </motion.p>
         )}
         {result && (
@@ -178,6 +241,146 @@ function NotBought({ result }: { result: Extract<ShopResult, { ok: false }> }) {
             ))}
           </ul>
         </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The agent's pick, before any money moves. The person sees what it found, where it would be
+ * filed, any pushback, and what the rule will do if they buy it, with every other listing from
+ * the same search beside it. Buying another listing still goes through the rule.
+ */
+function Review({
+  proposal,
+  buying,
+  onBuy,
+  onPass,
+}: {
+  proposal: Proposal;
+  buying: string | null;
+  onBuy: (productId: string) => void;
+  onPass: () => void;
+}) {
+  const { product, bucket, policy } = proposal;
+  const holds = policy.decision === "hold";
+  return (
+    <div className="space-y-2.5">
+      <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+        <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+          The agent's pick{proposal.models.agent ? ` · ${proposal.models.agent}` : ""} · nothing
+          bought yet
+        </div>
+        <div className="mt-2 flex gap-3">
+          {product.imageUrl && (
+            <img
+              src={product.imageUrl}
+              alt=""
+              className="h-16 w-16 shrink-0 rounded-lg bg-white object-contain"
+              loading="lazy"
+            />
+          )}
+          <div className="min-w-0 text-sm leading-relaxed">
+            <div className="font-medium">{product.title}</div>
+            <div className="text-muted-foreground">
+              {cents(product.priceCents)} · {product.merchant}
+            </div>
+            <div className="mt-1 text-xs">
+              Filed under{" "}
+              <span className="inline-flex items-center gap-1 font-medium">
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: `var(--${bucket.tag})` }}
+                />
+                {bucket.name}
+              </span>{" "}
+              <span className="text-muted-foreground">({bucket.tag})</span>
+              {proposal.check.ran && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {proposal.models.check ?? "Second check"} confirmed it is what you asked for
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        {proposal.pushback.length > 0 && (
+          <ul className="mt-2 space-y-1 text-sm">
+            {proposal.pushback.map((reason, i) => (
+              <li key={i} className="flex gap-1.5 font-medium">
+                <MessageCircleWarning className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {reason}
+              </li>
+            ))}
+          </ul>
+        )}
+        {proposal.screen.ran && !proposal.screen.agrees && (
+          <p className="mt-2 text-sm font-medium">
+            Bucket reads this as a want. {proposal.screen.reasoning}
+          </p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          If you buy it:{" "}
+          <span className="font-medium text-foreground">
+            {holds ? "held at PayPal, reserved but not taken." : "paid with PayPal straight away."}
+          </span>{" "}
+          {policy.reason}
+        </p>
+        <div className="mt-3 flex gap-2">
+          <Button
+            className="h-10 rounded-xl px-5"
+            disabled={!!buying}
+            onClick={() => onBuy(product.id)}
+          >
+            {buying === product.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            <span className={buying === product.id ? "ml-1.5" : ""}>Buy it</span>
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-10 rounded-xl px-4"
+            disabled={!!buying}
+            onClick={onPass}
+          >
+            Not this
+          </Button>
+        </div>
+      </div>
+
+      {proposal.alternatives.length > 0 && (
+        <div className="rounded-xl bg-secondary/40 px-4 py-3">
+          <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+            Other options from the same search · {proposal.alternatives.length}
+          </div>
+          <ul className="mt-2 divide-y divide-border">
+            {proposal.alternatives.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0 text-sm leading-snug">
+                  <div className="truncate font-medium">{o.title}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {cents(o.priceCents)} · {o.merchant}
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 rounded-lg"
+                  disabled={!!buying}
+                  onClick={() => onBuy(o.id)}
+                >
+                  {buying === o.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    "Buy this instead"
+                  )}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Another listing stays in {bucket.name}, and Bucket's rule still decides whether it is
+            paid or held.
+          </p>
+        </div>
       )}
     </div>
   );

@@ -1,13 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getOrCreateSessionId } from "@/lib/server/session";
-import { runShop, type ShopResult } from "@/lib/server/shop";
+import {
+  confirmShop,
+  proposeShop,
+  runShop,
+  type ConfirmFailure,
+  type ProposalResult,
+  type ShopResult,
+} from "@/lib/server/shop";
 
 /**
  * The browser's way to send the shopping agent out. The session cookie decides whose buckets
  * and whose holds; nothing about buckets or money is taken from the request.
  */
 
-export type { ShopResult };
+export type { ShopResult, ProposalResult, ConfirmFailure };
 
 /** Sandbox demo ceiling. Keeps a stray request from placing an absurd hold. */
 const MAX_PRICE_CENTS = 500_00;
@@ -34,4 +41,30 @@ export const shopWithAgent = createServerFn({ method: "POST" })
   .inputValidator(validate)
   .handler(async ({ data }): Promise<ShopResult> =>
     runShop({ sessionId: getOrCreateSessionId(), ...data }),
+  );
+
+/** Steps 1 to 4: the agent's pick and the other listings, for the person to review. No PayPal. */
+export const proposeAgentShop = createServerFn({ method: "POST" })
+  .inputValidator(validate)
+  .handler(async ({ data }): Promise<ProposalResult> =>
+    proposeShop({ sessionId: getOrCreateSessionId(), ...data }),
+  );
+
+function validateConfirm(data: unknown): { token: string; productId: string } {
+  if (typeof data !== "object" || data === null) throw new Error("Invalid request");
+  const { token, productId } = data as Record<string, unknown>;
+  if (typeof token !== "string" || token.length < 10 || token.length > 64_000) {
+    throw new Error("Invalid proposal");
+  }
+  if (typeof productId !== "string" || productId.length < 1 || productId.length > 300) {
+    throw new Error("Invalid listing");
+  }
+  return { token, productId };
+}
+
+/** The person chose a listing and said buy. The rule still decides capture or hold. */
+export const confirmAgentShop = createServerFn({ method: "POST" })
+  .inputValidator(validateConfirm)
+  .handler(async ({ data }): Promise<ShopResult | ConfirmFailure> =>
+    confirmShop({ sessionId: getOrCreateSessionId(), ...data }),
   );

@@ -95,3 +95,18 @@ PayPal-specific on top of that:
 - **The shop card names the model behind each step**: the agent (Nemotron Super), the second
   check (Nemotron Nano), the screen when it spoke, and the provider. The rule step says it is
   code. A fallback, a cache hit or a held-back doubt is never credited to a model.
+
+## Nov 11: you see the pick before anything is bought
+
+- **The agent proposes; the person buys.** The agent's pick comes back for review with every
+  other listing from the same search, cheapest first, plus where it would be filed, any pushback,
+  and what the rule will do if it is bought. Nothing reaches PayPal until the person presses Buy
+  it, picks another listing, or walks away with Not this. A $39.95 want under the threshold used
+  to be paid the moment the agent chose it.
+- **The proposal is signed.** It travels to the browser and back as an HMAC-signed token bound
+  to the session and valid for 15 minutes, so the person can choose among the listings the search
+  returned but cannot change a price, a bucket or a need-or-want word on the way. Choosing
+  another listing keeps the bucket, re-screens a need, and recomputes the pushback and the rule
+  against what was actually chosen.
+- Also: the person's sleep threshold, answer back on a disputed purchase, and the disagreement
+  raised before money moves, carried over from `main` on Oct 29.
