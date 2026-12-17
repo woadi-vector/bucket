@@ -252,6 +252,29 @@ ledger cannot be read, it serves the cached verdict rather than risk unmetered s
 caps sit alongside it. See [docs/deploy.md](docs/deploy.md#budget) and
 [`src/lib/server/budget.ts`](src/lib/server/budget.ts).
 
+## Also in this code: the PayPal agent shop
+
+The PayPal AI Hackathon entry was built on the `paypal` branch and merged here on Dec 17, 2026.
+It adds a shopping agent that proposes a purchase for the person to review, places wants on hold
+as live PayPal authorizations, and records every hold and refusal on a public ledger. See
+[CHANGELOG-paypal.md](CHANGELOG-paypal.md) for what it added and
+[docs/deploy-paypal.md](docs/deploy-paypal.md) for its PayPal sandbox setup. That entry still
+deploys from the `paypal` branch as its own Worker, `bucket-paypal`, with its own database.
+
+**Before deploying this branch to the `bucket` Worker again.** The PayPal work renumbered one
+migration: `0005_exchange_restraint.sql` is now `0008_exchange_restraint.sql`, and
+`bucket-db` already applied it under the old name. Record the new name first, or
+`wrangler d1 migrations apply` will run it a second time and stop on the duplicate columns:
+
+```bash
+npx wrangler d1 execute bucket-db --remote --command "INSERT INTO d1_migrations (name) VALUES ('0008_exchange_restraint.sql')"
+npx wrangler d1 migrations apply bucket-db --remote
+```
+
+The second command then applies only the three PayPal migrations (0005 to 0007). Without the
+PayPal secrets in `.dev.vars.example` set on that Worker, the agent shop reports that PayPal is
+not configured and the rest of the app works as before.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

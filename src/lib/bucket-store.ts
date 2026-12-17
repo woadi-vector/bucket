@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ShoppingBasket, UtensilsCrossed, Backpack, PiggyBank, Wallet } from "lucide-react";
+import { ShoppingBasket, UtensilsCrossed, Backpack, PiggyBank, Wallet, Shirt } from "lucide-react";
 
 export type ReadinessTag = "impulse" | "saw_today" | "over_a_week" | "replacing";
 
@@ -28,19 +28,27 @@ export const DEFAULT_SLEEP_THRESHOLD = 40;
  * Buckets get persisted (Phase 2), so a Bucket stores an icon *key*, not the icon
  * component itself — a React component cannot survive a round trip through JSON.
  */
-export type BucketIconKey = "groceries" | "dining" | "kids" | "savings" | "default";
+export type BucketIconKey = "groceries" | "dining" | "kids" | "savings" | "gear" | "default";
 
 const BUCKET_ICONS: Record<BucketIconKey, LucideIcon> = {
   groceries: ShoppingBasket,
   dining: UtensilsCrossed,
   kids: Backpack,
   savings: PiggyBank,
+  gear: Shirt,
   default: Wallet,
 };
 
 /** Falls back to the default so an unknown key out of storage can never crash a render. */
 export const resolveBucketIcon = (key: BucketIconKey | undefined): LucideIcon =>
   (key && BUCKET_ICONS[key]) || BUCKET_ICONS.default;
+
+/**
+ * Whether a bucket holds needs or wants. The person decides this once, when they create the
+ * bucket, away from any purchase, and it becomes the line Bucket holds them to: a purchase
+ * filed under a need passes unless it reads like a want; a want over the threshold waits.
+ */
+export type BucketTag = "need" | "want";
 
 export type Bucket = {
   id: string;
@@ -51,7 +59,42 @@ export type Bucket = {
   iconKey: BucketIconKey;
   /** Soft accent token, used as background tint for the icon chip. */
   accent: string;
+  /**
+   * Optional so state saved before tags existed still loads. Read it through
+   * {@link resolveBucketTag}, never directly, so an old bucket gets a sensible default.
+   */
+  tag?: BucketTag;
+  /** Wants at or above this many dollars wait in Sleep On It. Unset means the person's sleep threshold. */
+  holdThreshold?: number | null;
 };
+
+/** Default tag for a bucket saved before tags existed, by what its icon says it is for. */
+const DEFAULT_TAG_BY_ICON: Record<BucketIconKey, BucketTag> = {
+  groceries: "need",
+  kids: "need",
+  savings: "need",
+  dining: "want",
+  gear: "want",
+  default: "want",
+};
+
+export const resolveBucketTag = (bucket: Pick<Bucket, "tag" | "iconKey">): BucketTag =>
+  bucket.tag ?? DEFAULT_TAG_BY_ICON[bucket.iconKey] ?? "want";
+
+/**
+ * The bucket's own hold threshold in dollars; failing that, the person's own sleep threshold;
+ * failing that, the app default. A bucket-level number wins because it is the more specific
+ * choice, and the person's setting comes before ours for the reason it exists at all.
+ */
+export const resolveHoldThreshold = (
+  bucket: Pick<Bucket, "holdThreshold">,
+  personDefault?: number,
+): number =>
+  typeof bucket.holdThreshold === "number" && bucket.holdThreshold >= 0
+    ? bucket.holdThreshold
+    : typeof personDefault === "number" && Number.isFinite(personDefault) && personDefault >= 0
+      ? personDefault
+      : DEFAULT_SLEEP_THRESHOLD;
 
 /** How a person answered a contested tag. Bucket advises; this is them deciding. */
 export type VerdictResponse = "retracted" | "overridden";
@@ -254,6 +297,7 @@ export const initialBuckets: Bucket[] = [
     ownerType: "self",
     iconKey: "groceries",
     accent: "oklch(0.92 0.04 145)",
+    tag: "need",
   },
   {
     id: "b2",
@@ -266,6 +310,7 @@ export const initialBuckets: Bucket[] = [
     ownerType: "self",
     iconKey: "dining",
     accent: "oklch(0.93 0.045 65)",
+    tag: "want",
   },
   {
     id: "b3",
@@ -275,6 +320,7 @@ export const initialBuckets: Bucket[] = [
     ownerType: "child",
     iconKey: "kids",
     accent: "oklch(0.92 0.05 35)",
+    tag: "need",
   },
   {
     /**
@@ -317,6 +363,21 @@ export const initialBuckets: Bucket[] = [
     ownerType: "self",
     iconKey: "savings",
     accent: "oklch(0.91 0.05 195)",
+    tag: "need",
+  },
+  {
+    // PayPal entry only. Where the shopping agent files gear, gadgets and clothes: a funded
+    // want bucket, so a small want can go through at once and a larger one waits as a live
+    // PayPal hold. It is not the generic bucket (that is Everything Else, b5, empty on purpose),
+    // so it has its own id and icon and the placement guess never lands on it by elimination.
+    id: "b6",
+    name: "Gear & Fun",
+    balance: 150,
+    limit: null,
+    ownerType: "self",
+    iconKey: "gear",
+    accent: "oklch(0.93 0.03 280)",
+    tag: "want",
   },
 ];
 

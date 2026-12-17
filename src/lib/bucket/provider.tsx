@@ -18,17 +18,18 @@ import {
   SAVINGS_BUCKET_ID,
   Trip,
   formatCurrency,
+  type BucketTag,
 } from "@/lib/bucket-store";
 import { useBucketSounds } from "@/lib/use-bucket-sounds";
 import { useEvent } from "@/lib/use-event";
-import { bucketReducer, createInitialState, type BucketState } from "./reducer";
+import { bucketReducer, createInitialState, type BucketState, type ReleaseTo } from "./reducer";
 import { saveBucketState } from "./server-fns";
 import { requestReconsideration, requestVerdict } from "./verdict-fns";
 
 /** How long to wait after the last change before persisting. */
 const SAVE_DEBOUNCE_MS = 800;
 
-export type Tab = "buckets" | "pending" | "family";
+export type Tab = "buckets" | "pending" | "holds" | "family";
 
 export type Prefill = {
   amount: number;
@@ -118,7 +119,7 @@ export type BucketActions = {
   createParentRequest: (data: { amount: number; label: string; bucketId: string }) => void;
   approveRequest: (id: string) => void;
   denyRequest: (id: string) => void;
-  createBucket: (name: string, amount: number) => void;
+  createBucket: (name: string, amount: number, tag?: BucketTag) => void;
   setChildLimit: (value: string) => void;
   /**
    * Change what a want has to exceed before it waits a day.
@@ -136,6 +137,23 @@ export type BucketActions = {
   overrideVerdict: (transactionId: string) => void;
   /** Close the argument without answering it. It stays on the transaction. */
   dismissRetraction: () => void;
+  /**
+   * Records a purchase the shopping agent completed (PayPal captured it). The screen already ran
+   * on the server, so no verdict is requested here.
+   */
+  recordAgentPurchase: (data: PurchaseInput) => void;
+  /**
+   * The let-go for a PayPal hold, once PayPal has voided it: the coin flies to Savings or back
+   * to its own bucket, whichever the person chose. Unlike {@link letItGo} there is no undo,
+   * because the void cannot be taken back.
+   */
+  celebrateLetGo: (
+    hold: { id: string; amount: number; bucketId: string },
+    sourceRect?: DOMRect,
+  ) => void;
+  /** A hold the clock released while the app was open. Counted once, no coin. */
+  noteClockRelease: (hold: { id: string; amount: number; label: string }) => void;
+  setReleaseTo: (to: ReleaseTo) => void;
   /**
    * Clear a bucket's deficit by moving money out of one that has it.
    *
@@ -496,6 +514,75 @@ export function BucketProvider({
     });
   });
 
+  const recordAgentPurchase = useEvent((data: PurchaseInput) => {
+    dispatch({
+      type: "CONFIRM_PURCHASE",
+      transaction: {
+        id: crypto.randomUUID(),
+        amount: data.amount,
+        label: data.label,
+        bucketId: data.bucketId,
+        intent: data.intent,
+        timestamp: Date.now(),
+        readinessTag: data.readinessTag ?? null,
+        verdict: null,
+      },
+    });
+    pulse(data.bucketId);
+    if (data.intent === "need") playNeed();
+    else playWant();
+  });
+
+  const celebrateLetGo = useEvent(
+    (hold: { id: string; amount: number; bucketId: string }, sourceRect?: DOMRect) => {
+      if ((state.releasedHoldIds ?? []).includes(hold.id)) return;
+      const toSavings = (state.releaseTo ?? "bucket") === "savings";
+      const destination = toSavings ? SAVINGS_BUCKET_ID : hold.bucketId;
+      const destinationName =
+        state.buckets.find((b) => b.id === destination)?.name ??
+        (toSavings ? "Savings" : "its bucket");
+      const targetEl = document.querySelector<HTMLElement>(`[data-bucket-id="${destination}"]`);
+      const fallback = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      const from = sourceRect
+        ? { x: sourceRect.left + sourceRect.width / 2, y: sourceRect.top + sourceRect.height / 2 }
+        : fallback;
+      const target = targetEl?.getBoundingClientRect();
+      const to = target
+        ? { x: target.left + target.width / 2, y: target.top + target.height / 2 }
+        : fallback;
+
+      patchUi({ flying: { key: Date.now(), amount: hold.amount, from, to } });
+      window.setTimeout(() => patchUi({ tab: "buckets" }), 100);
+      window.setTimeout(() => {
+        dispatch({ type: "RELEASE_HOLD", holdId: hold.id, amount: hold.amount });
+        patchUi({ flying: null });
+        pulse(destination);
+        playLetGo();
+      }, 720);
+      toast("Let it go", {
+        description: toSavings
+          ? `${formatCurrency(hold.amount)} released at PayPal and set aside in Savings`
+          : `${formatCurrency(hold.amount)} released at PayPal; it stays in ${destinationName}`,
+        duration: 5000,
+      });
+    },
+  );
+
+  const noteClockRelease = useEvent((hold: { id: string; amount: number; label: string }) => {
+    if ((state.releasedHoldIds ?? []).includes(hold.id)) return;
+    const toSavings = (state.releaseTo ?? "bucket") === "savings";
+    dispatch({ type: "RELEASE_HOLD", holdId: hold.id, amount: hold.amount });
+    if (toSavings) pulse(SAVINGS_BUCKET_ID);
+    toast("Time ran out", {
+      description: `${hold.label}: ${formatCurrency(hold.amount)} released at PayPal${
+        toSavings ? " and set aside in Savings" : ""
+      }`,
+      duration: 5000,
+    });
+  });
+
+  const setReleaseTo = useEvent((to: ReleaseTo) => dispatch({ type: "SET_RELEASE_TO", to }));
+
   const createParentRequest = useEvent(
     (data: { amount: number; label: string; bucketId: string }) => {
       dispatch({
@@ -528,7 +615,7 @@ export function BucketProvider({
     dispatch({ type: "PARENT_REQUEST_RESOLVE", id, status: "denied" });
   });
 
-  const createBucket = useEvent((name: string, amount: number) => {
+  const createBucket = useEvent((name: string, amount: number, tag: BucketTag = "want") => {
     dispatch({
       type: "CREATE_BUCKET",
       bucket: {
@@ -539,6 +626,7 @@ export function BucketProvider({
         ownerType: "self",
         iconKey: DEFAULT_BUCKET_ICON_KEY,
         accent: DEFAULT_BUCKET_ACCENT,
+        tag,
       },
     });
   });
@@ -733,6 +821,10 @@ export function BucketProvider({
       retractToTray,
       overrideVerdict,
       dismissRetraction,
+      recordAgentPurchase,
+      celebrateLetGo,
+      noteClockRelease,
+      setReleaseTo,
       coverBucket,
       explainVerdict,
       setTab: (tab) => patchUi({ tab }),
@@ -764,6 +856,10 @@ export function BucketProvider({
       retractToTray,
       overrideVerdict,
       dismissRetraction,
+      recordAgentPurchase,
+      celebrateLetGo,
+      noteClockRelease,
+      setReleaseTo,
       coverBucket,
       explainVerdict,
       patchUi,

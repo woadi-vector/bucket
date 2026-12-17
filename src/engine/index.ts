@@ -493,3 +493,20 @@ function degradedVerdict(
     telemetry: { tier, model, adapter: adapterName, latencyMs, degraded: true },
   };
 }
+
+export {
+  chooseProduct,
+  verifyMatch,
+  buildVerifyPrompt,
+  parseVerify,
+  VERIFY_MODEL,
+  type MatchCheck,
+  buildShopPrompt,
+  parseShopChoice,
+  SHOP_MODEL,
+  type ShopRequest,
+  type ShopChoice,
+  type ShopProduct,
+  type ShopBucket,
+  type ShopOptions,
+} from "./shop";
