@@ -30,7 +30,7 @@ export const PAYCHECKS_PER_MONTH: Record<PayFrequency, number> = {
 
 export const FREQUENCY_LABEL: Record<PayFrequency, string> = {
   weekly: "Every week",
-  biweekly: "Every two weeks",
+  biweekly: "Every 2 weeks",
   semimonthly: "Twice a month",
   monthly: "Once a month",
 };

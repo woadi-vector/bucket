@@ -14,10 +14,14 @@ export function WantNeedRatio({ transactions }: { transactions: Transaction[] })
           {needs}/{total}
         </p>
       </div>
-      <div className="mt-2 flex items-baseline gap-2">
-        <div className="text-3xl font-semibold tabular-nums">{pct}%</div>
-        <div className="text-sm text-muted-foreground">needs</div>
-      </div>
+      {total === 0 ? (
+        <div className="mt-2 text-base text-muted-foreground">Nothing logged yet.</div>
+      ) : (
+        <div className="mt-2 flex items-baseline gap-2">
+          <div className="text-3xl font-semibold tabular-nums">{pct}%</div>
+          <div className="text-sm text-muted-foreground">needs</div>
+        </div>
+      )}
       <div className="mt-4 h-2 w-full rounded-full bg-secondary overflow-hidden flex">
         <motion.div
           className="h-full"
@@ -30,7 +34,7 @@ export function WantNeedRatio({ transactions }: { transactions: Transaction[] })
           className="h-full"
           style={{ backgroundColor: "var(--want)" }}
           initial={{ width: 0 }}
-          animate={{ width: `${100 - pct}%` }}
+          animate={{ width: total === 0 ? "0%" : `${100 - pct}%` }}
           transition={{ type: "spring", stiffness: 120, damping: 20 }}
         />
       </div>

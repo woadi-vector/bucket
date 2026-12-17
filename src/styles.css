@@ -71,7 +71,7 @@
   --card-foreground: oklch(0.22 0.02 160);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.22 0.02 160);
-  --primary: oklch(0.52 0.11 165);
+  --primary: oklch(0.48 0.11 165);
   --primary-foreground: oklch(0.99 0.005 95);
   --secondary: oklch(0.955 0.012 95);
   --secondary-foreground: oklch(0.28 0.025 160);
@@ -185,4 +185,16 @@
 
 .animate-fade-in {
   animation: fade-in 0.25s ease-out;
+}
+
+/* When the device asks for less motion, nothing slides, fades or spins. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

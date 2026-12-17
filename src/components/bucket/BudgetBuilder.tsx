@@ -153,19 +153,23 @@ export function BudgetBuilder({
           )}
         </header>
 
-        <ol className="mt-5 flex gap-1.5" aria-label="Steps">
+        <ol className="mt-3 flex gap-1.5" aria-label="Steps">
           {STEPS.map((s, i) => (
             <li key={s} className="flex-1">
               <button
                 type="button"
                 onClick={() => (i <= stepIndex || initialPlan ? setStepIndex(i) : undefined)}
-                className={
-                  "h-1.5 w-full rounded-full transition-colors " +
-                  (i <= stepIndex ? "bg-primary" : "bg-secondary")
-                }
+                className="flex h-6 w-full items-center"
                 aria-label={s}
                 aria-current={i === stepIndex ? "step" : undefined}
-              />
+              >
+                <span
+                  className={
+                    "h-1.5 w-full rounded-full transition-colors " +
+                    (i <= stepIndex ? "bg-primary" : "bg-secondary")
+                  }
+                />
+              </button>
             </li>
           ))}
         </ol>
@@ -180,7 +184,7 @@ export function BudgetBuilder({
             className="mt-8"
           >
             <h1 className="text-3xl font-semibold tracking-tight">{STEP_COPY[step].title}</h1>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-2 text-base leading-relaxed text-muted-foreground">
               {STEP_COPY[step].body}
             </p>
 
@@ -343,6 +347,11 @@ export function BudgetBuilder({
               The plan spends more than comes in each month. Trim a line or add income to continue.
             </p>
           )}
+          {step === "Income" && summary.income <= 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Enter a paycheck amount to continue.
+            </p>
+          )}
           {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
           <div className="mt-3 flex gap-2">
             {stepIndex > 0 && (
@@ -351,6 +360,7 @@ export function BudgetBuilder({
                 className="h-12 rounded-xl px-4"
                 onClick={() => setStepIndex((i) => i - 1)}
                 disabled={saving}
+                aria-label="Back"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
@@ -432,7 +442,7 @@ function LineEditor({
               aria-label="Name"
               className="h-11 flex-1 rounded-xl"
             />
-            <div className="w-36">
+            <div className="w-28 shrink-0 sm:w-36">
               <MoneyInput
                 value={l.amount}
                 onChange={(n) => setLine(l.id, { amount: n })}

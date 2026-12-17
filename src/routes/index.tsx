@@ -256,7 +256,7 @@ function Index({ pilot }: { pilot?: PilotProps }) {
             <Button
               onClick={() => actions.setPurchaseOpen(true)}
               data-demo="new-purchase"
-              className="h-12 rounded-xl px-5 text-base shadow-[0_2px_8px_oklch(0.52_0.11_165/0.25)]"
+              className="h-12 rounded-xl px-5 text-base shadow-[0_2px_8px_oklch(0.48_0.11_165/0.25)]"
             >
               <Plus className="mr-1.5 h-4 w-4" />
               New purchase
@@ -380,7 +380,7 @@ function Index({ pilot }: { pilot?: PilotProps }) {
               </TabBtn>
             )}
             <TabBtn active={ui.tab === "family"} onClick={() => actions.setTab("family")}>
-              Family
+              {pilot ? "Settings" : "Family"}
               {parentRequests.some((r) => r.status === "pending") && (
                 <span className="ml-1.5 inline-flex h-2 w-2 rounded-full bg-primary" />
               )}
@@ -463,20 +463,25 @@ function Index({ pilot }: { pilot?: PilotProps }) {
             {ui.tab === "family" && (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-border bg-card p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h3 className="text-sm font-semibold">Parent mode</h3>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        Set limits and review purchase requests from kids' buckets.
+                  {/* Parent mode is a demo for judges; the pilot is grown-ups with their own money. */}
+                  {!pilot && (
+                    <>
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <h3 className="text-sm font-semibold">Parent mode</h3>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Set limits and review purchase requests from kids' buckets.
+                          </p>
+                        </div>
+                        <Switch checked={ui.parentMode} onCheckedChange={actions.setParentMode} />
+                      </div>
+                      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80 italic">
+                        Demo only — this toggle is not a real parental control. In production,
+                        parent mode would be gated behind a PIN or an authenticated parent account
+                        with server-enforced roles.
                       </p>
-                    </div>
-                    <Switch checked={ui.parentMode} onCheckedChange={actions.setParentMode} />
-                  </div>
-                  <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80 italic">
-                    Demo only — this toggle is not a real parental control. In production, parent
-                    mode would be gated behind a PIN or an authenticated parent account with
-                    server-enforced roles.
-                  </p>
+                    </>
+                  )}
                   {/*
                     Not behind parent mode. The child limit above is a rule one person sets
                     for another, but this is the person's own sense of what counts as a
@@ -484,7 +489,12 @@ function Index({ pilot }: { pilot?: PilotProps }) {
                     fact. Left wrong it either nags constantly or never fires, and both end
                     with the tray being ignored.
                   */}
-                  <div className="mt-4 flex items-center justify-between gap-3 pt-4 border-t border-border">
+                  <div
+                    className={
+                      "flex items-center justify-between gap-3" +
+                      (pilot ? "" : " mt-4 pt-4 border-t border-border")
+                    }
+                  >
                     <div>
                       <p className="text-sm font-medium">Sleep on it above</p>
                       <p className="text-xs text-muted-foreground">
@@ -498,13 +508,14 @@ function Index({ pilot }: { pilot?: PilotProps }) {
                         inputMode="decimal"
                         min={0}
                         className="h-10 w-28 rounded-lg"
+                        aria-label="Sleep on it above, in dollars"
                         value={sleepThreshold}
                         onChange={(e) => actions.setSleepThreshold(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  {ui.parentMode && kidsBucket && (
+                  {!pilot && ui.parentMode && kidsBucket && (
                     <div className="mt-4 flex items-center justify-between gap-3 pt-4 border-t border-border">
                       <div>
                         <p className="text-sm font-medium">{kidsBucket.name} limit</p>
@@ -526,7 +537,7 @@ function Index({ pilot }: { pilot?: PilotProps }) {
                     </div>
                   )}
                 </div>
-                {ui.parentMode && (
+                {!pilot && ui.parentMode && (
                   <ParentInbox
                     requests={parentRequests}
                     buckets={buckets}
@@ -578,23 +589,25 @@ function Index({ pilot }: { pilot?: PilotProps }) {
           last: anyone using Bucket to decide on a purchase does not need it, and anyone
           wondering whether the numbers are real needs exactly it.
         */}
-        <footer className="mt-12 mb-4 border-t border-border pt-5 text-xs text-muted-foreground">
-          <p>
-            Bucket runs two models and keeps a record of both.{" "}
-            <Link to="/efficiency" className="underline underline-offset-2 hover:text-foreground">
-              What it spent
-            </Link>{" "}
-            is open to anyone.{" "}
-            <Link
-              to="/exchanges"
-              search={{ key: undefined }}
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              What it argued about
-            </Link>{" "}
-            needs a key, because it holds what people typed.
-          </p>
-        </footer>
+        {!pilot && (
+          <footer className="mt-12 mb-4 border-t border-border pt-5 text-xs text-muted-foreground">
+            <p>
+              Bucket runs two models and keeps a record of both.{" "}
+              <Link to="/efficiency" className="underline underline-offset-2 hover:text-foreground">
+                What it spent
+              </Link>{" "}
+              is open to anyone.{" "}
+              <Link
+                to="/exchanges"
+                search={{ key: undefined }}
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                What it argued about
+              </Link>{" "}
+              needs a key, because it holds what people typed.
+            </p>
+          </footer>
+        )}
       </div>
 
       <PurchaseFlow

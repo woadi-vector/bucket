@@ -1,3 +1,4 @@
+import { MotionConfig } from "framer-motion";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -109,6 +110,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      {
+        rel: "icon",
+        type: "image/svg+xml",
+        href: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23006b4f'/%3E%3Cpath d='M9 12h14l-2 11H11z' fill='white'/%3E%3C/svg%3E",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -136,8 +142,11 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
-      <Toaster position="bottom-center" />
+      {/* Honors the phone's reduce-motion setting for every framer-motion animation. */}
+      <MotionConfig reducedMotion="user">
+        <Outlet />
+        <Toaster position="bottom-center" />
+      </MotionConfig>
     </QueryClientProvider>
   );
 }
