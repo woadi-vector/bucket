@@ -45,3 +45,8 @@ npm run pilot:invite -- "Missy"
 It prints their link. They open it on each device they use (phone, laptop) and the same budget
 follows them. Anyone holding the link can open that budget, so send it only to them. To remove
 someone, delete their row from `pilot_people`.
+
+## On their phones
+
+- Bucket installs to the home screen (Share, then Add to Home Screen). On an iPhone the home screen app keeps its own sign-in, apart from Safari, so the first time it opens it shows the invite screen: paste the link there and it signs in.
+- Settings shows the person's own link with a Copy button, for opening the same budget on another device. Only a device that opened the link can show it; the database still holds only the token's hash.

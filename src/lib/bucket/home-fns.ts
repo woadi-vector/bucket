@@ -1,6 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getOrCreateSessionId, readSessionId, requireSessionId } from "@/lib/server/session";
-import { isPilot, personForSession } from "@/lib/server/pilot";
+import { getCookie, getRequestUrl } from "@tanstack/react-start/server";
+import {
+  INVITE_COOKIE,
+  getOrCreateSessionId,
+  readSessionId,
+  requireSessionId,
+} from "@/lib/server/session";
+import { isPilot, personForSession, personForToken } from "@/lib/server/pilot";
 import { getStore } from "@/lib/server/store";
 import { createSeededState } from "./persistence";
 import type { BucketState } from "./reducer";
@@ -71,3 +77,21 @@ export const saveBudgetPlan = createServerFn({ method: "POST" })
     await store.save(sessionId, next);
     return next;
   });
+
+/**
+ * The person's own invite link, to open Bucket on another phone or computer.
+ *
+ * Only the token's hash is stored, so the link can only come from a device that already opened
+ * it. It is returned only when that token belongs to the same person as this session.
+ */
+export const myInviteLink = createServerFn({ method: "GET" }).handler(
+  async (): Promise<string | null> => {
+    if (!isPilot()) return null;
+    const person = await personForSession(readSessionId());
+    const token = getCookie(INVITE_COOKIE);
+    if (!person || !token) return null;
+    const owner = await personForToken(token);
+    if (!owner || owner.sessionId !== person.sessionId) return null;
+    return new URL(`/join/${token}`, getRequestUrl()).toString();
+  },
+);

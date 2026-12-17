@@ -2,6 +2,8 @@ import { getCookie, getRequestUrl, setCookie } from "@tanstack/react-start/serve
 import { isPilot, personForSession } from "./pilot";
 
 export const COOKIE_NAME = "bucket_sid";
+/** The pilot invite token, kept on the devices that opened it so Settings can show the link again. */
+export const INVITE_COOKIE = "bucket_invite";
 export const MAX_AGE_SECONDS = 60 * 60 * 24 * 180; // 180 days
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

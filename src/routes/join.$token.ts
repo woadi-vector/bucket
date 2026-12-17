@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isPilot, personForToken } from "@/lib/server/pilot";
-import { COOKIE_NAME, MAX_AGE_SECONDS } from "@/lib/server/session";
+import { COOKIE_NAME, INVITE_COOKIE, MAX_AGE_SECONDS } from "@/lib/server/session";
 
 /**
  * GET /join/<token>: an invite link for the pilot.
@@ -21,6 +21,12 @@ export const Route = createFileRoute("/join/$token")({
           headers.append(
             "set-cookie",
             `${COOKIE_NAME}=${person.sessionId}; Path=/; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax${secure}`,
+          );
+          // The token itself, so Settings can hand this person their own link again. HttpOnly:
+          // page scripts never see it; only the server reads it back, and only for this person.
+          headers.append(
+            "set-cookie",
+            `${INVITE_COOKIE}=${params.token}; Path=/; Max-Age=${MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax${secure}`,
           );
         }
         return new Response(null, { status: 302, headers });

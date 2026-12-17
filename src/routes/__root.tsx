@@ -77,6 +77,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#faf9f5" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Bucket" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       // Inlined rather than pulled from module consts: the router plugin extracts `head`
       // into its own chunk, where module scope is not available (it throws
       // "BUCKET_TITLE is not defined" at runtime).
@@ -110,6 +115,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      // Installable: Add to Home Screen opens Bucket full screen with its own icon.
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       {
         rel: "icon",
         type: "image/svg+xml",

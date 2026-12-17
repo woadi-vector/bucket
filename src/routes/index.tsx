@@ -34,6 +34,7 @@ import { BucketProvider, useBucketActions, useBucketState } from "@/lib/bucket/p
 import { useDemo } from "@/lib/bucket/use-demo";
 import { loadHome, type HomeData } from "@/lib/bucket/home-fns";
 import { BudgetBuilder } from "@/components/bucket/BudgetBuilder";
+import { MyLinkCard, PasteLink } from "@/components/bucket/PilotLink";
 import type { BucketState } from "@/lib/bucket/reducer";
 import { AgentShop } from "@/components/bucket/AgentShop";
 import { PayPalHolds } from "@/components/bucket/PayPalHolds";
@@ -111,6 +112,7 @@ function InviteOnly() {
           This is a small pilot with real budgets in it. If you were invited, open the link you were
           sent on this device and you'll land in your buckets.
         </p>
+        <PasteLink />
       </div>
     </div>
   );
@@ -514,6 +516,8 @@ function Index({ pilot }: { pilot?: PilotProps }) {
                       />
                     </div>
                   </div>
+
+                  {pilot && <MyLinkCard />}
 
                   {!pilot && ui.parentMode && kidsBucket && (
                     <div className="mt-4 flex items-center justify-between gap-3 pt-4 border-t border-border">
