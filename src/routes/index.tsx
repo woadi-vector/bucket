@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { formatCurrency } from "@/lib/bucket-store";
 import { BucketCard } from "@/components/bucket/BucketCard";
 import { CoverPanel } from "@/components/bucket/CoverPanel";
@@ -22,6 +22,7 @@ import {
   ShoppingCart,
   ScanLine,
   Loader2,
+  PencilLine,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
@@ -31,14 +32,16 @@ import { DemoOverlay } from "@/components/bucket/DemoOverlay";
 import { RetractionCard } from "@/components/bucket/RetractionCard";
 import { BucketProvider, useBucketActions, useBucketState } from "@/lib/bucket/provider";
 import { useDemo } from "@/lib/bucket/use-demo";
-import { loadBucketState } from "@/lib/bucket/server-fns";
+import { loadHome, type HomeData } from "@/lib/bucket/home-fns";
+import { BudgetBuilder } from "@/components/bucket/BudgetBuilder";
+import type { BucketState } from "@/lib/bucket/reducer";
 import { AgentShop } from "@/components/bucket/AgentShop";
 import { PayPalHolds } from "@/components/bucket/PayPalHolds";
 import { usePayPalHolds } from "@/lib/bucket/use-paypal-holds";
 
 export const Route = createFileRoute("/")({
   // Runs on the server for a cold load, so the page arrives already populated.
-  loader: () => loadBucketState(),
+  loader: () => loadHome(),
   head: () => ({
     meta: [
       { title: "Bucket — Decide before you spend" },
@@ -54,14 +57,68 @@ export const Route = createFileRoute("/")({
 
 function IndexRoute() {
   const loaded = Route.useLoaderData();
+  const [home, setHome] = useState<HomeData>(loaded);
+  // Bumped when the server hands back a new state (a budget saved or edited), so the provider
+  // starts over from it instead of keeping the one it was first given.
+  const [generation, setGeneration] = useState(0);
+  const [editing, setEditing] = useState(false);
+
+  const adopt = (name: string, state: BucketState) => {
+    setHome({ kind: "app", name, state });
+    setGeneration((g) => g + 1);
+    setEditing(false);
+    window.scrollTo({ top: 0 });
+  };
+
+  if (home.kind === "invite") return <InviteOnly />;
+  if (home.kind === "setup") {
+    return <BudgetBuilder name={home.name} onSaved={(s) => adopt(home.name, s)} />;
+  }
+  if (home.kind === "app" && editing) {
+    return (
+      <BudgetBuilder
+        name={home.name}
+        initialPlan={home.state.budget?.plan}
+        onSaved={(s) => adopt(home.name, s)}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
   return (
-    <BucketProvider initialState={loaded}>
-      <Index />
+    <BucketProvider key={generation} initialState={home.state}>
+      <Index
+        pilot={
+          home.kind === "app"
+            ? { name: home.name, onEditBudget: () => setEditing(true) }
+            : undefined
+        }
+      />
     </BucketProvider>
   );
 }
 
-function Index() {
+function InviteOnly() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-5">
+      <div className="max-w-sm text-center">
+        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-primary">
+          <Sparkles className="h-5 w-5 text-primary-foreground" />
+        </div>
+        <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+          Bucket is invite only for now
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          This is a small pilot with real budgets in it. If you were invited, open the link you were
+          sent on this device and you'll land in your buckets.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type PilotProps = { name: string; onEditBudget: () => void };
+
+function Index({ pilot }: { pilot?: PilotProps }) {
   const {
     buckets,
     startingBalances,
@@ -72,11 +129,13 @@ function Index() {
     sleepThreshold,
     trip,
     releaseTo,
+    budget,
     ui,
   } = useBucketState();
   const actions = useBucketActions();
   const demo = useDemo();
   const paypal = usePayPalHolds({
+    enabled: !pilot,
     onClockRelease: (h) =>
       actions.noteClockRelease({ id: h.id, amount: h.amountCents / 100, label: h.label }),
   });
@@ -138,22 +197,37 @@ function Index() {
             <span className="text-base font-semibold tracking-tight">Bucket</span>
           </div>
           <div className="flex items-center gap-2">
-            <a
-              href="/ledger"
-              className="hidden sm:inline text-sm text-muted-foreground hover:text-foreground px-2"
-            >
-              Ledger
-            </a>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={demo.play}
-              disabled={demo.active}
-              className="h-9 rounded-lg gap-1.5"
-            >
-              <PlayCircle className="h-4 w-4" />
-              <span className="hidden sm:inline">{demo.active ? "Playing…" : "Play demo"}</span>
-            </Button>
+            {pilot ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={pilot.onEditBudget}
+                className="h-9 rounded-lg gap-1.5"
+                aria-label="Edit budget"
+              >
+                <PencilLine className="h-4 w-4" />
+                <span className="hidden sm:inline">Edit budget</span>
+              </Button>
+            ) : (
+              <>
+                <a
+                  href="/ledger"
+                  className="hidden sm:inline text-sm text-muted-foreground hover:text-foreground px-2"
+                >
+                  Ledger
+                </a>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={demo.play}
+                  disabled={demo.active}
+                  className="h-9 rounded-lg gap-1.5"
+                >
+                  <PlayCircle className="h-4 w-4" />
+                  <span className="hidden sm:inline">{demo.active ? "Playing…" : "Play demo"}</span>
+                </Button>
+              </>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -173,7 +247,9 @@ function Index() {
             {formatCurrency(total)}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Cards made spending painless. We brought the pause back.
+            {pilot
+              ? refillLine(budget)
+              : "Cards made spending painless. We brought the pause back."}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2">
@@ -227,21 +303,23 @@ function Index() {
           </div>
         </section>
 
-        <AgentShop
-          onCaptured={(r) => {
-            actions.recordAgentPurchase({
-              amount: r.product.priceCents / 100,
-              label: r.product.title,
-              bucketId: r.bucket.id,
-              intent: r.bucket.tag,
-            });
-            void paypal.refresh();
-          }}
-          onHeld={() => {
-            void paypal.refresh();
-            actions.setTab("holds");
-          }}
-        />
+        {!pilot && (
+          <AgentShop
+            onCaptured={(r) => {
+              actions.recordAgentPurchase({
+                amount: r.product.priceCents / 100,
+                label: r.product.title,
+                bucketId: r.bucket.id,
+                intent: r.bucket.tag,
+              });
+              void paypal.refresh();
+            }}
+            onHeld={() => {
+              void paypal.refresh();
+              actions.setTab("holds");
+            }}
+          />
+        )}
 
         {trip && trip.items.length > 0 && (
           <button
@@ -291,14 +369,16 @@ function Index() {
                 </span>
               )}
             </TabBtn>
-            <TabBtn active={ui.tab === "holds"} onClick={() => actions.setTab("holds")}>
-              PayPal
-              {liveHolds > 0 && (
-                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
-                  {liveHolds}
-                </span>
-              )}
-            </TabBtn>
+            {!pilot && (
+              <TabBtn active={ui.tab === "holds"} onClick={() => actions.setTab("holds")}>
+                PayPal
+                {liveHolds > 0 && (
+                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                    {liveHolds}
+                  </span>
+                )}
+              </TabBtn>
+            )}
             <TabBtn active={ui.tab === "family"} onClick={() => actions.setTab("family")}>
               Family
               {parentRequests.some((r) => r.status === "pending") && (
@@ -585,18 +665,20 @@ function Index() {
         onDismiss={actions.dismissRetraction}
       />
 
-      <DemoOverlay
-        active={demo.active}
-        step={demo.step}
-        total={demo.total}
-        caption={demo.caption}
-        targetSelector={demo.target}
-        paused={demo.paused}
-        speed={demo.speed}
-        onSpeedChange={demo.setSpeed}
-        onPauseToggle={demo.togglePaused}
-        onExit={demo.exit}
-      />
+      {!pilot && (
+        <DemoOverlay
+          active={demo.active}
+          step={demo.step}
+          total={demo.total}
+          caption={demo.caption}
+          targetSelector={demo.target}
+          paused={demo.paused}
+          speed={demo.speed}
+          onSpeedChange={demo.setSpeed}
+          onPauseToggle={demo.togglePaused}
+          onExit={demo.exit}
+        />
+      )}
     </div>
   );
 }
@@ -623,4 +705,13 @@ function TabBtn({
       {children}
     </button>
   );
+}
+
+/** The line under the total on the pilot: when the buckets next fill up. */
+function refillLine(budget: BucketState["budget"]): string {
+  if (!budget) return "Your buckets, from your budget.";
+  const day = budget.plan.refillDay;
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth() + (now.getDate() >= day ? 1 : 0), day);
+  return `Your buckets refill ${next.toLocaleDateString(undefined, { month: "long", day: "numeric" })}.`;
 }

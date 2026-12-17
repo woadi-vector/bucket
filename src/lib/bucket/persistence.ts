@@ -10,6 +10,7 @@ import {
   type Trip,
 } from "@/lib/bucket-store";
 import { createInitialState, type BucketState } from "./reducer";
+import { validateStoredBudget } from "@/lib/budget-plan";
 
 /**
  * Bumped whenever {@link BucketState}'s shape changes incompatibly. A stored row with a
@@ -97,9 +98,14 @@ export function validateBucketState(state: unknown): BucketState | null {
     trip,
     releaseTo,
     releasedHoldIds,
+    budget,
   } = state;
 
   if (!Array.isArray(buckets) || !buckets.every(isBucket) || buckets.length === 0) return null;
+  // Optional, but a budget that is present and unreadable fails the whole state: refilling
+  // from a half-read plan would put the wrong money in every bucket.
+  const validBudget = budget === undefined ? undefined : validateStoredBudget(budget);
+  if (budget !== undefined && !validBudget) return null;
   if (!isObject(startingBalances)) return null;
   if (!Array.isArray(transactions) || !transactions.every(isTransaction)) return null;
   if (!Array.isArray(covers) || !covers.every(isCover)) return null;
@@ -138,6 +144,7 @@ export function validateBucketState(state: unknown): BucketState | null {
     trip: (trip ?? null) as Trip | null,
     ...(releaseTo !== undefined ? { releaseTo: releaseTo as "bucket" | "savings" } : {}),
     ...(releasedHoldIds !== undefined ? { releasedHoldIds: releasedHoldIds as string[] } : {}),
+    ...(validBudget ? { budget: validBudget } : {}),
   };
 }
 

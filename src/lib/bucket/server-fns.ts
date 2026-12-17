@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getOrCreateSessionId } from "@/lib/server/session";
+import { requireSessionId } from "@/lib/server/session";
 import { getStore } from "@/lib/server/store";
 import { createSeededState, validateBucketState } from "./persistence";
 import type { BucketState } from "./reducer";
@@ -18,7 +18,7 @@ import type { BucketState } from "./reducer";
 export const loadBucketState = createServerFn({ method: "GET" }).handler(
   async (): Promise<BucketState> => {
     try {
-      const sessionId = getOrCreateSessionId();
+      const sessionId = await requireSessionId();
       const store = getStore();
       const existing = await store.load(sessionId);
       if (existing) return existing;
@@ -41,7 +41,7 @@ export const saveBucketState = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }): Promise<{ ok: boolean }> => {
     try {
-      await getStore().save(getOrCreateSessionId(), data);
+      await getStore().save(await requireSessionId(), data);
       return { ok: true };
     } catch (error) {
       console.error("[bucket] save failed", error);

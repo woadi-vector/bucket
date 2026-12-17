@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getOrCreateSessionId } from "@/lib/server/session";
+import { requireSessionId } from "@/lib/server/session";
 import {
   confirmShop,
   proposeShop,
@@ -40,14 +40,14 @@ function validate(data: unknown): { request: string; maxPriceCents?: number } {
 export const shopWithAgent = createServerFn({ method: "POST" })
   .inputValidator(validate)
   .handler(async ({ data }): Promise<ShopResult> =>
-    runShop({ sessionId: getOrCreateSessionId(), ...data }),
+    runShop({ sessionId: await requireSessionId(), ...data }),
   );
 
 /** Steps 1 to 4: the agent's pick and the other listings, for the person to review. No PayPal. */
 export const proposeAgentShop = createServerFn({ method: "POST" })
   .inputValidator(validate)
   .handler(async ({ data }): Promise<ProposalResult> =>
-    proposeShop({ sessionId: getOrCreateSessionId(), ...data }),
+    proposeShop({ sessionId: await requireSessionId(), ...data }),
   );
 
 function validateConfirm(data: unknown): { token: string; productId: string } {
@@ -66,5 +66,5 @@ function validateConfirm(data: unknown): { token: string; productId: string } {
 export const confirmAgentShop = createServerFn({ method: "POST" })
   .inputValidator(validateConfirm)
   .handler(async ({ data }): Promise<ShopResult | ConfirmFailure> =>
-    confirmShop({ sessionId: getOrCreateSessionId(), ...data }),
+    confirmShop({ sessionId: await requireSessionId(), ...data }),
   );

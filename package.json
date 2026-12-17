@@ -29,8 +29,11 @@
     "check:cover": "node scripts/check-cover.mjs",
     "check:placement": "node scripts/check-placement.mjs",
     "check:attribution": "node scripts/check-attribution.mjs",
+    "check:budget": "node scripts/check-budget.mjs",
     "check:reconsideration": "node scripts/check-reconsideration.mjs",
-    "check:routing": "node scripts/check-routing.mjs"
+    "check:routing": "node scripts/check-routing.mjs",
+    "deploy:pilot": "node scripts/deploy-pilot.mjs",
+    "pilot:invite": "node scripts/pilot-invite.mjs"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",

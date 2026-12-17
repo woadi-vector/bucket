@@ -1,8 +1,9 @@
 import { getCookie, getRequestUrl, setCookie } from "@tanstack/react-start/server";
+import { isPilot, personForSession } from "./pilot";
 
-const COOKIE_NAME = "bucket_sid";
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 180; // 180 days
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const COOKIE_NAME = "bucket_sid";
+export const MAX_AGE_SECONDS = 60 * 60 * 24 * 180; // 180 days
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Per-visitor identity, with no login.
@@ -38,4 +39,30 @@ export function getOrCreateSessionId(): string {
   });
 
   return id;
+}
+
+/** The session id in this request's cookie, without creating one. */
+export function readSessionId(): string | null {
+  const existing = getCookie(COOKIE_NAME);
+  return existing && UUID_RE.test(existing) ? existing : null;
+}
+
+export class InviteRequiredError extends Error {
+  constructor() {
+    super("This Bucket is invite only.");
+  }
+}
+
+/**
+ * The session to act for, in a server function that writes or spends.
+ *
+ * On the demo this is the same as {@link getOrCreateSessionId}. On the pilot a session is
+ * never minted for a stranger: the cookie has to name someone who opened an invite, and
+ * anything else is refused before it can save a budget or call a model.
+ */
+export async function requireSessionId(): Promise<string> {
+  if (!isPilot()) return getOrCreateSessionId();
+  const person = await personForSession(readSessionId());
+  if (!person) throw new InviteRequiredError();
+  return person.sessionId;
 }

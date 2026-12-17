@@ -40,3 +40,4 @@ probe-output/
 *.njsproj
 *.sln
 *.sw?
+.pilot-invite-*.sql

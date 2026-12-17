@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getOrCreateSessionId } from "@/lib/server/session";
+import { requireSessionId } from "@/lib/server/session";
 import { listHoldsForSession, toPublicHold, type PublicHold } from "@/lib/server/holds";
 import { keep, letGo, sweepExpired, type DecisionResult } from "@/lib/server/payments";
 import { readLedgerData, type LedgerData } from "@/lib/server/ledger";
@@ -27,7 +27,7 @@ async function sweep(): Promise<void> {
 export const readMyHolds = createServerFn({ method: "GET" }).handler(
   async (): Promise<PublicHold[]> => {
     await sweep();
-    const rows = await listHoldsForSession(getOrCreateSessionId());
+    const rows = await listHoldsForSession(await requireSessionId());
     return rows.map(toPublicHold);
   },
 );
@@ -54,14 +54,14 @@ function toDecision(result: DecisionResult): HoldDecision {
 export const keepHold = createServerFn({ method: "POST" })
   .inputValidator(validateId)
   .handler(async ({ data }): Promise<HoldDecision> =>
-    toDecision(await keep(data.id, { decidedBy: "user", sessionId: getOrCreateSessionId() })),
+    toDecision(await keep(data.id, { decidedBy: "user", sessionId: await requireSessionId() })),
   );
 
 /** The person let a held want go: void it, and the money goes back. */
 export const letGoHold = createServerFn({ method: "POST" })
   .inputValidator(validateId)
   .handler(async ({ data }): Promise<HoldDecision> =>
-    toDecision(await letGo(data.id, { decidedBy: "user", sessionId: getOrCreateSessionId() })),
+    toDecision(await letGo(data.id, { decidedBy: "user", sessionId: await requireSessionId() })),
   );
 
 /** The public ledger: every hold, every refusal, and the totals. The same data as /api/ledger. */

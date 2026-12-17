@@ -4,7 +4,7 @@ import type { ReconsiderRequest, Verdict, VerdictRequest, VerdictTelemetry } fro
 import type { VerdictAttribution } from "@/lib/bucket-store";
 import { attributionFor } from "@/lib/attribution";
 import { getSecret } from "@/lib/server-env";
-import { getOrCreateSessionId } from "@/lib/server/session";
+import { requireSessionId } from "@/lib/server/session";
 import { checkBudget, checkGlobalCeiling, recordUsage } from "@/lib/server/budget";
 import { recordChallenge, recordReconsideration } from "@/lib/server/exchanges";
 import { createTavilySource } from "@/lib/server/tavily";
@@ -132,7 +132,7 @@ export const requestVerdict = createServerFn({ method: "POST" })
       return logged(await judgeTransaction(data), data);
     }
 
-    const sessionId = getOrCreateSessionId();
+    const sessionId = await requireSessionId();
 
     // Nano screens every tagged purchase, and the demo URL has no login, so this is the
     // one place a stranger can spend money. Check before the call, not after.
@@ -198,7 +198,7 @@ async function logged(
 ): Promise<VerdictResponse> {
   if (verdict.agrees && !verdict.withheld) return toResponse(verdict);
   const id = await recordChallenge({
-    sessionId: sessionId ?? getOrCreateSessionId(),
+    sessionId: sessionId ?? (await requireSessionId()),
     request,
     verdict,
   });
@@ -250,7 +250,7 @@ export const requestReconsideration = createServerFn({ method: "POST" })
   .inputValidator(validateReconsiderRequest)
   .handler(async ({ data }): Promise<VerdictResponse> => {
     const apiKey = getSecret("NEBIUS_API_KEY");
-    const sessionId = getOrCreateSessionId();
+    const sessionId = await requireSessionId();
 
     // Every path below ends at the same two lines: answer, then write it down. The record is
     // only worth reading if it contains the times Bucket was wrong and the times it never

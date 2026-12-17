@@ -11,6 +11,7 @@ import {
   DEFAULT_SLEEP_THRESHOLD,
   initialBuckets,
 } from "@/lib/bucket-store";
+import type { StoredBudget } from "@/lib/budget-plan";
 
 /**
  * Everything that is genuinely *about the money*. This object is the unit of
@@ -41,6 +42,11 @@ export type BucketState = {
   releaseTo?: ReleaseTo;
   /** PayPal holds already counted as released, so a refresh never counts one twice. */
   releasedHoldIds?: string[];
+  /**
+   * The budget these buckets were built from, if the person built one. Absent on the demo,
+   * whose buckets are seeded, and on any state saved before budgets existed.
+   */
+  budget?: StoredBudget;
 };
 
 export type ReleaseTo = "bucket" | "savings";

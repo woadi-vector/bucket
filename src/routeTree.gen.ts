@@ -14,6 +14,7 @@ import { Route as EfficiencyRouteImport } from './routes/efficiency'
 import { Route as ExchangesRouteImport } from './routes/exchanges'
 import { Route as LedgerRouteImport } from './routes/ledger'
 import { Route as ApiLedgerRouteImport } from './routes/api/ledger'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as ApiPolicyCheckRouteImport } from './routes/api/policy/check'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const ApiLedgerRoute = ApiLedgerRouteImport.update({
   path: '/api/ledger',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPolicyCheckRoute = ApiPolicyCheckRouteImport.update({
   id: '/api/policy/check',
   path: '/api/policy/check',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/exchanges': typeof ExchangesRoute
   '/ledger': typeof LedgerRoute
   '/api/ledger': typeof ApiLedgerRoute
+  '/join/$token': typeof JoinTokenRoute
   '/api/policy/check': typeof ApiPolicyCheckRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/exchanges': typeof ExchangesRoute
   '/ledger': typeof LedgerRoute
   '/api/ledger': typeof ApiLedgerRoute
+  '/join/$token': typeof JoinTokenRoute
   '/api/policy/check': typeof ApiPolicyCheckRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/exchanges': typeof ExchangesRoute
   '/ledger': typeof LedgerRoute
   '/api/ledger': typeof ApiLedgerRoute
+  '/join/$token': typeof JoinTokenRoute
   '/api/policy/check': typeof ApiPolicyCheckRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/exchanges'
     | '/ledger'
     | '/api/ledger'
+    | '/join/$token'
     | '/api/policy/check'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/exchanges'
     | '/ledger'
     | '/api/ledger'
+    | '/join/$token'
     | '/api/policy/check'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/exchanges'
     | '/ledger'
     | '/api/ledger'
+    | '/join/$token'
     | '/api/policy/check'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   ExchangesRoute: typeof ExchangesRoute
   LedgerRoute: typeof LedgerRoute
   ApiLedgerRoute: typeof ApiLedgerRoute
+  JoinTokenRoute: typeof JoinTokenRoute
   ApiPolicyCheckRoute: typeof ApiPolicyCheckRoute
 }
 
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLedgerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/policy/check': {
       id: '/api/policy/check'
       path: '/api/policy/check'
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExchangesRoute: ExchangesRoute,
   LedgerRoute: LedgerRoute,
   ApiLedgerRoute: ApiLedgerRoute,
+  JoinTokenRoute: JoinTokenRoute,
   ApiPolicyCheckRoute: ApiPolicyCheckRoute,
 }
 export const routeTree = rootRouteImport

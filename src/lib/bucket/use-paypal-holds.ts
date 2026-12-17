@@ -14,7 +14,10 @@ export function usePayPalHolds(options?: {
    * ones it already counted, so they are left alone rather than counted twice.
    */
   onClockRelease?: (hold: PublicHold) => void;
+  /** False on the pilot, which has no PayPal: nothing is fetched. */
+  enabled?: boolean;
 }) {
+  const enabled = options?.enabled ?? true;
   const [holds, setHolds] = useState<PublicHold[]>([]);
   const seenWaiting = useRef(new Set<string>());
   const onClockRelease = useRef(options?.onClockRelease);
@@ -46,8 +49,8 @@ export function usePayPalHolds(options?: {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (enabled) void refresh();
+  }, [refresh, enabled]);
 
   const decide = useCallback(
     async (id: string, action: "keep" | "letGo"): Promise<HoldDecision> => {

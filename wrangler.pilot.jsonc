@@ -1,0 +1,32 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The pilot: real budgets for a few invited people, on its own Worker and database, so the
+	// public demo (`bucket`) and the PayPal entry (`bucket-paypal`) are never touched by it.
+	//
+	// Deploy with `npm run deploy:pilot`, never with plain `wrangler deploy`: the build writes its
+	// Worker config from wrangler.jsonc (the demo's), and that script swaps in this file's name,
+	// database and vars before deploying. See docs/pilot.md.
+	"name": "bucket-pilot",
+	"workers_dev": true,
+	"preview_urls": false,
+	"compatibility_date": "2025-09-24",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "src/server.ts",
+	"vars": {
+		// Invite only, no seeded history, the budget builder on first visit. See src/lib/server/pilot.ts.
+		"PILOT_MODE": "1",
+		// Spend ceiling for model calls across the whole pilot. A handful of people log a handful of
+		// purchases a day, so this is far above real use and only there to stop a runaway.
+		"GLOBAL_VERDICT_LIMIT": "3000",
+		"GLOBAL_TOKEN_LIMIT": "3000000",
+		"GLOBAL_USD_LIMIT": "5",
+	},
+	"d1_databases": [
+		{
+			"binding": "BUCKET_DB",
+			"database_name": "bucket-pilot-db",
+			"database_id": "e11afe29-b3ca-44d6-b54f-79fb910c11bc",
+			"migrations_dir": "migrations",
+		},
+	],
+}
