@@ -23,6 +23,9 @@ import type { TierUsage } from "@/lib/efficiency";
 export const PRICE_USD_PER_MTOK: Record<ModelTier, number> = {
   nano: 0.1,
   ultra: 2.0,
+  // Nemotron 3.5 Super VL on Token Factory: $0.30 in, $0.90 out per 1M. A receipt photo is
+  // mostly input, so the blended rate sits near the input price.
+  vision: 0.4,
   stub: 0,
 };
 

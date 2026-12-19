@@ -75,6 +75,11 @@ export { parseVerdict } from "./parse";
 export const MODELS: Record<Exclude<ModelTier, "stub">, string> = {
   nano: "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B",
   ultra: "nvidia/Nemotron-3-Ultra-550b-a55b",
+  /**
+   * Reads receipt photos. Not yet confirmed against `GET /v1/models` from this workspace;
+   * RECEIPT_MODEL overrides it without a deploy if the id differs.
+   */
+  vision: "nvidia/Nemotron-3.5-Super-VL",
 };
 
 export type UsageEvent = {

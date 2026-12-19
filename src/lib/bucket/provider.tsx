@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { historyForVerdict } from "@/engine/repeats";
 import { toast } from "sonner";
 import {
   DEFAULT_BUCKET_ACCENT,
@@ -250,7 +251,9 @@ export function BucketProvider({
     (subjectId: string, subject: VerdictSubject, kind: "transaction" | "pending") => {
       const bucketName = (id: string) => state.buckets.find((b) => b.id === id)?.name;
 
-      const history = state.transactions.slice(0, 20).map((t) => ({
+      // Recent purchases plus older ones of the same kind, so a repeat need is still counted
+      // after groceries and gas have pushed the earlier ones out of the recent slice.
+      const history = historyForVerdict(subject.label, state.transactions).map((t) => ({
         amount: t.amount,
         label: t.label,
         intent: t.intent,
@@ -340,7 +343,7 @@ export function BucketProvider({
       readinessTag: ReadinessTag | null;
     }): Promise<PurchaseVerdict | null> => {
       const bucketName = (id: string) => state.buckets.find((b) => b.id === id)?.name;
-      const history = state.transactions.slice(0, 20).map((t) => ({
+      const history = historyForVerdict(subject.label, state.transactions).map((t) => ({
         amount: t.amount,
         label: t.label,
         intent: t.intent,

@@ -27,7 +27,8 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import { TripPlanner } from "@/components/bucket/TripPlanner";
-import { parseReceipt } from "@/lib/receipt-ocr";
+import { readReceipt } from "@/lib/bucket/receipt-fns";
+import { shrinkToDataUrl } from "@/lib/bucket/shrink-image";
 import { DemoOverlay } from "@/components/bucket/DemoOverlay";
 import { RetractionCard } from "@/components/bucket/RetractionCard";
 import { BucketProvider, useBucketActions, useBucketState } from "@/lib/bucket/provider";
@@ -155,20 +156,33 @@ function Index({ pilot }: { pilot?: PilotProps }) {
   const handleReceiptFile = async (file: File) => {
     actions.setScanning(true);
     try {
-      const parsed = await parseReceipt(file);
-      const lowConfidence = parsed.confidence < 0.5 || parsed.total <= 0;
+      const image = await shrinkToDataUrl(file);
+      const parsed = await readReceipt({ data: { image } });
+      const lowConfidence =
+        parsed.source !== "sample" && (parsed.confidence < 0.5 || parsed.total <= 0);
       actions.setPrefill({
         amount: parsed.total > 0 ? parsed.total : 0,
-        label: parsed.merchant || "",
+        label: parsed.label || "",
       });
       actions.setPurchaseOpen(true);
-      if (lowConfidence) {
+      if (parsed.source === "unavailable") {
+        toast("Couldn't read that receipt", {
+          description: "Enter the purchase yourself.",
+          duration: 4000,
+        });
+      } else if (parsed.source === "sample") {
+        // The demo without a model key: say so, never pass a made-up receipt off as read.
+        toast("Sample receipt", {
+          description: "This demo filled in an example. Check it before saving.",
+          duration: 4000,
+        });
+      } else if (lowConfidence) {
         toast("Couldn't read clearly", {
-          description: "Fill in what's right — your call.",
+          description: "Check the amount and name before saving.",
           duration: 4000,
         });
       } else {
-        toast("Receipt scanned", {
+        toast("Receipt read", {
           description: `${parsed.merchant} · $${parsed.total.toFixed(2)}`,
           duration: 3000,
         });
@@ -278,23 +292,19 @@ function Index({ pilot }: { pilot?: PilotProps }) {
               <ShoppingCart className="h-4 w-4" />
               {trip && trip.items.length > 0 ? "Resume trip" : "Plan a trip"}
             </Button>
-            {/* The receipt reader is a stand-in that invents a store. It stays out of the pilot,
-                where people log real purchases, until it actually reads the photo. */}
-            {!pilot && (
-              <Button
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={ui.scanning}
-                className="h-12 rounded-xl px-4 gap-1.5"
-              >
-                {ui.scanning ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ScanLine className="h-4 w-4" />
-                )}
-                {ui.scanning ? "Reading…" : "Scan receipt"}
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={ui.scanning}
+              className="h-12 rounded-xl px-4 gap-1.5"
+            >
+              {ui.scanning ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ScanLine className="h-4 w-4" />
+              )}
+              {ui.scanning ? "Reading…" : "Scan receipt"}
+            </Button>
             <input
               ref={fileInputRef}
               type="file"

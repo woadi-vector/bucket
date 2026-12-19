@@ -69,7 +69,11 @@ export function createStubAdapter(): ModelAdapter {
   return {
     name: "stub",
     async complete(request: CompletionRequest): Promise<CompletionResponse> {
-      const userMessage = request.messages.find((m) => m.role === "user")?.content ?? "";
+      const content = request.messages.find((m) => m.role === "user")?.content ?? "";
+      const userMessage =
+        typeof content === "string"
+          ? content
+          : content.map((p) => (p.type === "text" ? p.text : "")).join("\n");
 
       // Recover the user's own tag from the prompt so the stub can agree with it by default.
       const tagged = userMessage.match(/They labelled it: (want|need)/);

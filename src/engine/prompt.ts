@@ -2,6 +2,7 @@ import type { ChatMessage } from "./adapter";
 import type { HistoricalPurchase, ReconsiderRequest, VerdictRequest } from "./types";
 import { describeEvidence, type Evidence } from "./evidence";
 import type { PriceFinding } from "./pricing";
+import { describeRepeatPattern, findRepeatPattern } from "./repeats";
 
 /** How many prior purchases to show the model. Enough for a pattern, short enough to stay cheap. */
 const HISTORY_LIMIT = 12;
@@ -12,6 +13,16 @@ const READINESS_LABEL: Record<string, string> = {
   over_a_week: "has wanted it for over a week",
   replacing: "replacing something they already had",
 };
+
+/** One line on earlier purchases of the same kind, when a "need" repeats one. */
+function repeatLine(
+  purchase: { label: string; intent: "want" | "need" },
+  history: HistoricalPurchase[],
+  now: number,
+): string | null {
+  const pattern = findRepeatPattern(purchase, history, now);
+  return pattern ? describeRepeatPattern(pattern, now) : null;
+}
 
 const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, "")}`;
 
@@ -79,6 +90,7 @@ export function buildVerdictPrompt(
     readiness,
     purchase.note ? `They added: ${purchase.note}` : null,
     purchase.context ? `Context, not from the person: ${purchase.context}` : null,
+    repeatLine(purchase, history, now),
     "",
     "Their recent spending:",
     describeHistory(history, now),
@@ -165,6 +177,7 @@ export function buildReconsiderPrompt(
     readiness,
     purchase.note ? `They added: ${purchase.note}` : null,
     purchase.context ? `Context, not from the person: ${purchase.context}` : null,
+    repeatLine(purchase, history, now),
     "",
     `You judged it: ${priorVerdict}`,
     `You asked: ${question}`,

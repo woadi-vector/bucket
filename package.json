@@ -33,7 +33,8 @@
     "check:reconsideration": "node scripts/check-reconsideration.mjs",
     "check:routing": "node scripts/check-routing.mjs",
     "deploy:pilot": "node scripts/deploy-pilot.mjs",
-    "pilot:invite": "node scripts/pilot-invite.mjs"
+    "pilot:invite": "node scripts/pilot-invite.mjs",
+    "check:needs": "node scripts/check-needs.mjs"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",

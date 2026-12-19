@@ -61,7 +61,7 @@ export type ReconsiderRequest = VerdictRequest & {
   priorVerdict: Intent;
 };
 
-export type ModelTier = "nano" | "ultra" | "stub";
+export type ModelTier = "nano" | "ultra" | "vision" | "stub";
 
 /**
  * What a lookup contributed, recorded after the fact.

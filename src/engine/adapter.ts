@@ -9,9 +9,14 @@ import type { TokenUsage } from "./types";
  * adapter and touching nothing else.
  */
 
+/** One piece of a multimodal message: text, or an image as a data URL. */
+export type ContentPart =
+  { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
-  content: string;
+  /** Text, or parts for a vision model (the receipt reader). */
+  content: string | ContentPart[];
 };
 
 export type CompletionRequest = {
