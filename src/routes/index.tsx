@@ -278,19 +278,23 @@ function Index({ pilot }: { pilot?: PilotProps }) {
               <ShoppingCart className="h-4 w-4" />
               {trip && trip.items.length > 0 ? "Resume trip" : "Plan a trip"}
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={ui.scanning}
-              className="h-12 rounded-xl px-4 gap-1.5"
-            >
-              {ui.scanning ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ScanLine className="h-4 w-4" />
-              )}
-              {ui.scanning ? "Reading…" : "Scan receipt"}
-            </Button>
+            {/* The receipt reader is a stand-in that invents a store. It stays out of the pilot,
+                where people log real purchases, until it actually reads the photo. */}
+            {!pilot && (
+              <Button
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={ui.scanning}
+                className="h-12 rounded-xl px-4 gap-1.5"
+              >
+                {ui.scanning ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ScanLine className="h-4 w-4" />
+                )}
+                {ui.scanning ? "Reading…" : "Scan receipt"}
+              </Button>
+            )}
             <input
               ref={fileInputRef}
               type="file"
